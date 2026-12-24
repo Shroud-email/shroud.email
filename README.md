@@ -33,13 +33,10 @@ CI checks both formatters.
 App development instructions are in [shroud.email/README.md](shroud.email/README.md),
 and agent guidance starts in [AGENTS.md](AGENTS.md).
 
-## Automation and development orbs
+## Automation
 
 All GitHub Actions live in `.github/workflows/`. Deployments are separated by
 project; shared zizmor, commitlint, and filesystem security checks run once.
-
-`.agents/setup` prepares the app, website, and Go toolchains in an Amp orb.
-`amp orb services ensure` starts the Phoenix preview and returns its portal URL.
 
 See [migration and cutover notes](docs/monorepo-migration.md) before enabling
 deployments from this repository. Imported history is retained through merge

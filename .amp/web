@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mix do ecto.setup + assets.setup
+
+# seeds.exs commits all sample data in one transaction.
+seeded=$(sudo -u postgres psql -d shroud_dev -Atqc "SELECT 1 FROM users WHERE email = 'test@test.com'")
+if [[ "$seeded" != 1 ]]; then
+  mix ecto.seed
+fi
+
+exec mix phx.server

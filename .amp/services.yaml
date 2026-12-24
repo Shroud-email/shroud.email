@@ -1,6 +1,6 @@
 services:
   web:
-    command: cd shroud.email && mise exec -- mix phx.server
+    command: cd shroud.email && mise exec -- bash ../.amp/web
     port: 4000
     health: /
     portal:
