@@ -8,5 +8,9 @@ allowBuilds:
 overrides:
   axios@1.12.2: ^1.20.0
   form-data@4.0.4: ^4.0.6
+  '@tailwindcss/typography>postcss-selector-parser@6.0.10': ^6.1.6
+  'vgpu>@modelcontextprotocol/server@2.0.0': ^2.3.0
+  'svgo@4.1.0>css-select': 7.0.0
+  'svgo@4.1.0>css-what': 8.1.0
 patchedDependencies:
-  astro-llms-md@3.0.2: patches/astro-llms-md@3.0.2.patch
+  astro-llms-md@3.0.4: patches/astro-llms-md@3.0.4.patch
