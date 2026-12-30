@@ -13,7 +13,7 @@ jobs:
   fs-scan:
     if: github.event_name == 'pull_request'
     name: Filesystem scan
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       security-events: write
@@ -42,7 +42,7 @@ jobs:
   image-scan:
     if: github.event_name == 'schedule'
     name: Scheduled image scan
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read

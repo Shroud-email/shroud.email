@@ -18,7 +18,7 @@ permissions:
 jobs:
   test-haraka-tls:
     name: Test Haraka plugins
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -34,34 +34,30 @@ jobs:
 
   build-haraka:
     if: github.event_name == 'pull_request'
-    runs-on: depot-ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Set up Depot
-        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build container
-        uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          project: 40gdpbrdf7
           context: hosting/haraka
+          cache-from: type=gha,scope=haraka
+          cache-to: type=gha,scope=haraka,mode=max
           platforms: linux/amd64
           push: false
 
   publish-haraka:
     if: github.event_name == 'push'
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     env:
       REGISTRY: ghcr.io
       IMAGE_NAME: shroud-email/haraka
     permissions:
       contents: read
       packages: write
-      id-token: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -77,13 +73,13 @@ jobs:
         uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf # v6.0.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-      - name: Set up Depot
-        uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build container
-        uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          project: 40gdpbrdf7
           context: hosting/haraka
+          cache-from: type=gha,scope=haraka
+          cache-to: type=gha,scope=haraka,mode=max
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -91,19 +87,17 @@ jobs:
 
   build-caddy:
     name: Build Caddy with local storage module
-    runs-on: depot-ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - uses: depot/setup-action@91bc8495a33ebfc504ffc89e5674379ccf23c29c # v1.7.2
-      - uses: depot/build-push-action@98e78adca7817480b8185f474a400b451d74e287 # v1.18.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          project: 40gdpbrdf7
           context: .
           file: hosting/caddy/Dockerfile
+          cache-from: type=gha,scope=hosting-caddy
+          cache-to: type=gha,scope=hosting-caddy,mode=max
           platforms: linux/amd64
           push: false
