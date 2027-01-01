@@ -26,7 +26,7 @@ jobs:
       !startsWith(github.event.workflow_run.path, 'dynamic/dependabot/') &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out trusted launcher code

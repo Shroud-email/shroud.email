@@ -20,7 +20,7 @@ permissions: {}
 jobs:
   deploy-site:
     name: Deploy site
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: website
@@ -74,7 +74,7 @@ jobs:
   deploy-edge-script:
     name: Deploy edge script
     needs: deploy-site
-    runs-on: depot-ubuntu-24.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
