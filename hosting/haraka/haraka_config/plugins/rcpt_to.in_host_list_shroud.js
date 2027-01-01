@@ -9,9 +9,35 @@
 // connection.transaction.notes.local_sender=true. During RCPT TO, if relaying
 // is enabled and the sending domain is local, the receipt is OK.
 
+const config = require("haraka-config");
+
 exports.register = function () {
   const plugin = this;
   plugin.inherits("rcpt_to.host_list_base_shroud");
+};
+
+// Haraka generates bounces in the outbound queue, bypassing the inbound
+// SMTP forwarder. A public MX lookup for a local alias points back here.
+exports.hook_route = function (next, hmail, route) {
+  if (hmail.todo.mail_from.address !== "") return next();
+
+  const domain = route.domain.toLowerCase();
+  const forward = () => {
+    // Read the installation's relay without merging Haraka's localhost defaults.
+    const { main } = config.get("smtp_forward.ini", {
+      booleans: ["-main.enable_tls"],
+    });
+    const { host, port } = main;
+    if (!host || !port) return next(DENYSOFT, "Missing bounce relay");
+    const tls = this.haraka_require("tls_socket").get_tls_mode(main, "none");
+    return next(OK, { relay: { host, port, tls } });
+  };
+
+  if (domain === process.env.EMAIL_DOMAIN?.toLowerCase()) return forward();
+  this.load_host_list((domains, err) => {
+    if (err) return next(DENYSOFT, "Cannot verify bounce domain");
+    return domains.has(domain) ? forward() : next();
+  });
 };
 
 exports.hook_rcpt = function (next, connection, params) {

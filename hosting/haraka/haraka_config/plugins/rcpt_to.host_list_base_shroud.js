@@ -36,7 +36,7 @@ exports.load_host_list = function (cb) {
           domains.add(row.domain.toLowerCase());
         });
       }
-      cb(domains);
+      cb(domains, err);
     },
   );
 };
