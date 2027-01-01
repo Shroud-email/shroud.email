@@ -16,7 +16,17 @@ defmodule Shroud.Email.SpamEmailScrubber do
   def before_scrub(html) do
     html
     |> String.replace("<![CDATA[", "")
-    |> String.replace(~r/<\?[^<>]*\?>/, "")
+    |> strip_instructions()
+    |> IO.iodata_to_binary()
+  end
+
+  defp strip_instructions(html) do
+    with [before, rest] <- :binary.split(html, "<?"),
+         [_, after_instruction] <- :binary.split(rest, "?>") do
+      [before | strip_instructions(after_instruction)]
+    else
+      [_] -> html
+    end
   end
 
   Meta.strip_comments()
