@@ -2,8 +2,6 @@ name: Build
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/build.yml'
   push:
     branches:
       - main
@@ -16,13 +14,19 @@ on:
 
 permissions: {}
 
+env:
+  IMAGE: ghcr.io/shroud-email/shroud.email
+
 jobs:
-  version:
+  prepare:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      architectures: ${{ steps.platforms.outputs.architectures }}
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -35,83 +39,140 @@ jobs:
         run: echo "version=$(git describe --first-parent --tags --match 'v[0-9]*' --always)" >> "$GITHUB_OUTPUT"
         shell: bash
 
+      - name: Select native builds
+        id: platforms
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Every PR runs Playwright. App and workflow changes also exercise ARM64.
+          if [[ -n "$BASE" ]] && git diff --quiet "$BASE" HEAD -- shroud.email .github/workflows/build.yml; then
+            echo 'architectures=["amd64"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'architectures=["amd64","arm64"]' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Extract tags and labels
+        id: meta
+        uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf # v6.0.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=edge,branch=main
+            type=sha
+
   build:
-    if: github.event_name != 'pull_request'
-    needs: version
+    name: ${{ matrix.arch == 'amd64' && 'Production image E2E' || 'Build ARM64 image' }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(needs.prepare.outputs.architectures) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build production image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: shroud.email
+          platforms: linux/${{ matrix.arch }}
+          cache-from: type=gha,scope=app-release-linux-${{ matrix.arch }}
+          cache-to: type=gha,scope=app-release-linux-${{ matrix.arch }},mode=max
+          build-args: SENTRY_RELEASE=${{ needs.prepare.outputs.version }}
+          labels: ${{ needs.prepare.outputs.labels }}
+          outputs: type=oci,dest=${{ runner.temp }}/${{ matrix.arch }}.tar
+
+      - name: Run Playwright journeys
+        if: matrix.arch == 'amd64'
+        working-directory: shroud.email
+        run: |
+          skopeo copy "oci-archive:$RUNNER_TEMP/amd64.tar" docker-daemon:shroud-e2e-app:latest
+          E2E_SKIP_BUILD=1 bash scripts/run_e2e_tests.sh
+      - name: Upload Playwright artifacts
+        if: failure() && matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-artifacts
+          path: |
+            shroud.email/e2e/playwright-report
+            shroud.email/e2e/test-results
+          if-no-files-found: ignore
+
+      - name: Pass image to publisher
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
       packages: write
-    uses: docker/github-builder/.github/workflows/build.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
-    with: &build-options
-      context: shroud.email
-      platforms: linux/amd64,linux/arm64
-      distribute: true
-      runner: |
-        default=ubuntu-24.04
-        linux/arm64=ubuntu-24.04-arm
-      cache: true
-      # The builder appends the platform to the cache scope.
-      cache-scope: app-release
-      cache-mode: max
-      build-args: |
-        SENTRY_RELEASE=${{ needs.version.outputs.version }}
-      output: image
-      push: ${{ github.event_name != 'pull_request' }}
-      sign: 'false'
-      meta-images: ghcr.io/shroud-email/shroud.email
-      set-meta-labels: true
-      meta-flavor: latest=false
-      meta-tags: |
-        type=semver,pattern={{version}}
-        type=semver,pattern={{major}}.{{minor}}
-        type=semver,pattern={{major}}
-        type=edge,branch=main
-        type=sha
-    secrets:
-      registry-auths: |
-        - registry: ghcr.io
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Log in to GHCR
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-  test-build:
-    if: github.event_name == 'pull_request'
-    needs: version
-    permissions:
-      contents: read
-    uses: docker/github-builder/.github/workflows/build.yml@d05aa2abdc70e01efba93e917b2f135d31e5151e # v1.22.0
-    with: *build-options
+      - name: Publish multi-architecture image
+        id: manifest
+        env:
+          TAGS: ${{ needs.prepare.outputs.tags }}
+        shell: bash
+        run: |
+          # Copy each archive by digest. Only the combined index gets release tags.
+          images=()
+          for arch in amd64 arm64; do
+            digest=$(tar -xOf "$arch.tar" index.json | jq -er '.manifests[0].digest')
+            skopeo copy --all --preserve-digests "oci-archive:$arch.tar" "docker://$IMAGE@$digest"
+            images+=("$IMAGE@$digest")
+          done
+          tags=()
+          while IFS= read -r tag; do tags+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create --metadata-file manifest.json "${tags[@]}" "${images[@]}"
+          jq -er '"digest=" + .["containerimage.descriptor"].digest' manifest.json >> "$GITHUB_OUTPUT"
 
   scan:
     name: Trivy image scan
-    needs: build
+    needs: publish
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read
       security-events: write
-    env:
-      REGISTRY: ghcr.io
-      IMAGE_NAME: shroud-email/shroud.email
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Resolve image ref
-        id: ref
-        env:
-          DIGEST: ${{ needs.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          IMAGE_REF="${REGISTRY}/${IMAGE_NAME}"
-          IMAGE_REF="${IMAGE_REF,,}@${DIGEST}"
-          echo "image=${IMAGE_REF}" >> "$GITHUB_OUTPUT"
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ steps.ref.outputs.image }}
+          image-ref: ${{ env.IMAGE }}@${{ needs.publish.outputs.digest }}
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL,HIGH,MEDIUM'
@@ -122,7 +183,7 @@ jobs:
 
   sentry-release:
     name: Create Sentry release
-    needs: [version, build]
+    needs: [prepare, publish]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -143,6 +204,6 @@ jobs:
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
         with:
-          release: ${{ needs.version.outputs.version }}
+          release: ${{ needs.prepare.outputs.version }}
           environment: production
           set_commits: auto
