@@ -6,14 +6,16 @@
   "overrides": {
     "react-dom": "$react",
     "@istanbuljs/load-nyc-config@1.1.0": {
-      "js-yaml": "4.3.2"
+      "js-yaml": "4.3.3"
     },
-    "glob@11": "^14.0.6",
+    "decode-uri-component": "$decode-uri-component",
+    "glob@11 || 14": "^15.0.14",
     "minimatch@10": "^11.0.8",
     "parse5@7": "^8.1.1"
   },
   "dependencies": {
     "@expo/ui": "~57.0.22",
+    "decode-uri-component": "file:./compat/decode-uri-component-cjs",
     "expo": "~57.0.27",
     "expo-auth-session": "~57.0.14",
     "expo-constants": "~57.0.21",

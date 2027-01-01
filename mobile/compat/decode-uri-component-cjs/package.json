@@ -1,0 +1,7 @@
+{
+  "name": "decode-uri-component-cjs",
+  "private": true,
+  "dependencies": {
+    "decode-uri-component-esm": "npm:decode-uri-component@^0.5.1"
+  }
+}
