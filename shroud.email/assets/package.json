@@ -11,5 +11,10 @@
     "motion": "^14.0.0",
     "tippy.js": "^6.3.7",
     "vgpu": "^0.5.0"
+  },
+  "overrides": {
+    "vgpu": {
+      "@modelcontextprotocol/server": "^2.3.0"
+    }
   }
 }

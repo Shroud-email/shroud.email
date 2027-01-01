@@ -29,6 +29,9 @@ config :shroud, Shroud.Vault,
 
 config :shroud, Oban, testing: :manual
 
+# Allow for schema validator startup while parallel tests load modules under coverage.
+config :ex_mcp, :json_schema, validation_timeout_ms: 1_000
+
 config :shroud, :mailer,
   smtp_options: [
     port: 2526

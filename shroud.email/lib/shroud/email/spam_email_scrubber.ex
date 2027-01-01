@@ -7,20 +7,29 @@ defmodule Shroud.Email.SpamEmailScrubber do
   """
 
   require HtmlSanitizeEx.Scrubber.Meta
-  alias HtmlSanitizeEx.Scrubber.Meta
   alias HtmlSanitizeEx.Scrubber.CSS
+  alias HtmlSanitizeEx.Scrubber.Meta
 
   @valid_schemes ["http", "https", "mailto"]
 
-  # Removes any CDATA tags before the traverser/scrubber runs.
-  Meta.remove_cdata_sections_before_scrub()
+  # Remove processing instructions before the parser escapes them as visible text.
+  def before_scrub(html) do
+    html
+    |> String.replace("<![CDATA[", "")
+    |> strip_instructions()
+    |> IO.iodata_to_binary()
+  end
+
+  defp strip_instructions(html) do
+    with [before, rest] <- :binary.split(html, "<?"),
+         [_, after_instruction] <- :binary.split(rest, "?>") do
+      [before | strip_instructions(after_instruction)]
+    else
+      [_] -> html
+    end
+  end
 
   Meta.strip_comments()
-
-  # Strip XML processing instructions (<?xml:namespace ...?>). The generated
-  # catch-all only matches binary tag names, so atom-tagged `{:pi, _, _}` nodes
-  # would otherwise raise FunctionClauseError on real-world spam HTML.
-  def scrub({:pi, _name, _content}), do: ""
 
   Meta.allow_tag_with_uri_attributes("a", ["href"], @valid_schemes)
   Meta.allow_tag_with_these_attributes("a", ["name", "title"])

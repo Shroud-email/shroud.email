@@ -1,8 +1,7 @@
 diff --git a/dist/index.js b/dist/index.js
-index 42fb9fa5e668e80d889cd4e25fba60a016ab5c02..59ec6e305690e48d182b6b74bb687cd6154dfacf 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -242,8 +242,19 @@ export async function processHtml(html, llmsConfig) {
+@@ -255,6 +255,17 @@ export async function processHtml(html, llmsConfig) {
          });
          addTableRule(turndownService);
          addBlockInLinkRule(turndownService);
@@ -17,9 +16,6 @@ index 42fb9fa5e668e80d889cd4e25fba60a016ab5c02..59ec6e305690e48d182b6b74bb687cd6
 +                return `\n\n${fence}${language}\n${code}\n${fence}\n\n`;
 +            },
 +        });
-         turndownService.addRule("removeChrome", {
--            filter: ["nav", "footer", "header", "aside"],
-+            filter: ["nav", "footer"],
-             replacement: () => "",
-         });
          content = turndownService.turndown(contentElement.innerHTML);
+     }
+     return { title, description, content };
